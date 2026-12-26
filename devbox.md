@@ -666,7 +666,7 @@ docker run --rm hello-world
 
 ---
 
-## 13. 阿里云 ACR 个人版：从开通到推拉镜像（待操作）
+## 13. 阿里云 ACR 个人版：从开通到推拉镜像（已按此跑通）
 
 > 结论：**个人版免费**，适合本项目；创建时务必选「个人版」，不要选收费的企业版。
 > 本文以华东 1（杭州）为例，其他地域把 `cn-hangzhou` 换成对应地域即可。
@@ -687,14 +687,16 @@ docker run --rm hello-world
 ### 13.2 创建命名空间
 
 1. 左侧菜单「命名空间」→「创建命名空间」。
-2. 名称建议用你的账号标识，例如 `yyb`（全局唯一，可能被占用，按提示调整）。
+2. 名称建议用你的账号标识（全局唯一，可能被占用，按提示调整）。
+   本机实际命名空间为 **`yeyangchen2009`**；最初假设的 `yyc` 无权限，  
+   推送报 `insufficient_scope`，换成真实命名空间后成功。
 3. 类型选 **私有**（推荐）。
 
 ### 13.3 创建镜像仓库
 
 1. 左侧「镜像仓库」→「创建镜像仓库」。
 2. 填写：
-   - 命名空间：上一步创建的 `yyb`
+   - 命名空间：上一步创建的 `yyc`
    - 仓库名称：`pi-devbox`
    - 仓库类型：**私有**
    - 代码源：选 **本地仓库**（我们直接 `docker push`，不绑定 Git 构建）
@@ -737,10 +739,10 @@ docker compose build
 
 # 2) 给镜像打完整标签（注意末尾的 :1.0）
 docker tag pi-devbox:1.0 \
-  registry.cn-hangzhou.aliyuncs.com/yyb/pi-devbox:1.0
+  registry.cn-hangzhou.aliyuncs.com/yyc/pi-devbox:1.0
 
 # 3) 推送
-docker push registry.cn-hangzhou.aliyuncs.com/yyb/pi-devbox:1.0
+docker push registry.cn-hangzhou.aliyuncs.com/yyc/pi-devbox:1.0
 ```
 
 第一次推送会上传所有层（约几百 MB 到 1–2 GB，取决于镜像体积）；
@@ -755,10 +757,10 @@ docker push registry.cn-hangzhou.aliyuncs.com/yyb/pi-devbox:1.0
 docker login --username=<账号名> registry.cn-hangzhou.aliyuncs.com
 
 # 拉取
-docker pull registry.cn-hangzhou.aliyuncs.com/yyb/pi-devbox:1.0
+docker pull registry.cn-hangzhou.aliyuncs.com/yyc/pi-devbox:1.0
 
 # 验证
-docker run --rm registry.cn-hangzhou.aliyuncs.com/yyb/pi-devbox:1.0 pi --version
+docker run --rm registry.cn-hangzhou.aliyuncs.com/yyc/pi-devbox:1.0 pi --version
 ```
 
 如果使用本文的 compose.yaml，把 `image:` 改成完整地址，例如：
@@ -767,7 +769,7 @@ docker run --rm registry.cn-hangzhou.aliyuncs.com/yyb/pi-devbox:1.0 pi --version
 services:
   devbox:
     build: .
-    image: registry.cn-hangzhou.aliyuncs.com/yyb/pi-devbox:1.0
+    image: registry.cn-hangzhou.aliyuncs.com/yyc/pi-devbox:1.0
 ```
 
 然后：
@@ -799,13 +801,167 @@ docker compose run --rm devbox
   登录由 `docker login` 写入本机 Docker 配置即可。
 - 若怀疑凭证泄露，在 ACR 控制台「访问凭证」重置密码，并在新电脑重新登录。
 
-### 13.9 操作完成后告诉我这些信息
+### 13.9 操作完成后需要提供的信息
 
 为便于后续帮你执行构建和推送，只需提供（**不要提供密码**）：
 
 1. Registry 域名，例如 `registry.cn-hangzhou.aliyuncs.com`；
 2. 命名空间，例如 `yyb`；
 3. 仓库名（若按教程为 `pi-devbox` 则无需说明）；
-4. 登录用的用户名（可选，`docker login` 命令可由你在终端交互输入）。
+4. 登录用的用户名（可选，`docker login` 命令可在终端交互输入）。
 
+---
+
+## 14. 2026-12-26 实战记录：镜像已构建、验证并推送成功
+
+### 14.1 最终成果
+
+| 项 | 值 |
+|---|---|
+| 构建目录 | `E:\Code\pi-devbox\`（Dockerfile、compose.yaml、.dockerignore） |
+| 本地镜像 | `pi-devbox:1.0`（解压后约 1.9 GB；压缩层约 562 MB） |
+| ACR 完整地址 | `crpi-l34z2lmmg7me09xf.cn-guangzhou.personal.cr.aliyuncs.com/yeyangchen2009/pi-devbox:1.0` |
+| 镜像 digest | `sha256:efd9d4aac2179cbeed340904a9273c8dd7fa5b5e50972139cf12957ce0ab45a0` |
+| 容器内版本 | Python 3.11.2、Node v26.15.1、pi 1.12.0、Claude Code 2.1.358、git 2.39.5 |
+| 依赖验证 | pymysql / pymssql / pyyaml / openpyxl / sqlfluff / sqlglot 均可导入 |
+| 数据库验证 | default、dwtest（Doris）与 otc、rx（SQL Server）在容器内均 `SELECT 1` 成功 |
+| 云端拉取验证 | 删除本地 ACR 标签后重新 `docker pull` 成功，远端镜像可正常运行 |
+
+### 14.2 实际完整操作流程（可复述版）
+
+```bash
+# 0) 确认 Docker 就绪
+docker info
+
+# 1) 进入构建目录
+cd /e/Code/pi-devbox
+
+# 2) 构建（关键：--provenance=false，否则 ACR 个人版推送报错，见 14.3 坑 4）
+docker build --provenance=false -t pi-devbox:1.0 .
+
+# 3) 登录 ACR（首次需要；输入 Registry 密码）
+docker login --username=<ACR用户名> \
+  crpi-l34z2lmmg7me09xf.cn-guangzhou.personal.cr.aliyuncs.com
+
+# 4) 打标签
+docker tag pi-devbox:1.0 \
+  crpi-l34z2lmmg7me09xf.cn-guangzhou.personal.cr.aliyuncs.com/yeyangchen2009/pi-devbox:1.0
+
+# 5) 推送
+docker push \
+  crpi-l34z2lmmg7me09xf.cn-guangzhou.personal.cr.aliyuncs.com/yeyangchen2009/pi-devbox:1.0
+
+# 6) 使用（compose 已指向云端镜像）
+docker compose run --rm devbox
+```
+
+### 14.3 踩过的坑与解决办法
+
+#### 坑 1：阿里云「镜像加速器」对本机返回 403
+
+配置控制台的专属加速器 `https://v0bbs4d9.mirror.aliyuncs.com` 后，拉取报：
+
+```
+unexpected status from HEAD request ... 403 Forbidden
+This request is forbidden. Please proceed to ... ACR镜像加速器功能调整公告
+```
+
+原因：根据阿里云 2024-07-02 的调整公告，**镜像加速器仅限在阿里云公网云产品（如 ECS）上使用**，
+公司/家庭电脑不在适用范围。该方案在本机不可行，已从 `daemon.json` 移除。
+
+#### 坑 2：Docker Hub 与多个公共加速器大层下载卡死
+
+现象：`hello-world`、alpine 等小镜像可拉取，但 `node:26-bookworm-slim`、
+`python:3.11-slim` 的大层长时间 0 进度；排查发现 blob 重定向到 CDN 后 SSL 握手超时。
+
+**最终可行方案**：显式使用 `docker.1panel.live` 前缀拉取：
+
+```bash
+docker pull docker.1panel.live/library/node:26-bookworm-slim
+docker tag docker.1panel.live/library/node:26-bookworm-slim node:26-bookworm-slim
+```
+
+随后 Dockerfile `FROM node:26-bookworm-slim` 直接命中本地镜像，构建不再依赖外网。
+
+> 经验：公共加速器可用性随时间/网络变化，某个源卡住时换源或显式带域名前缀拉取，
+> 不要在一棵树上等太久。
+
+#### 坑 3：推送报 `insufficient_scope: authorization failed`
+
+```
+push access denied, repository does not exist or may require authorization:
+server message: insufficient_scope: authorization failed
+```
+
+原因：标签里的命名空间 `yyb` 不是本账号可用的命名空间（或仓库未创建）。
+改为控制台实际命名空间 `yeyangchen2009`、并确认仓库 `pi-devbox` 已创建后解决。
+
+#### 坑 4：层全部 Pushed，但最后 `unknown manifest class for application/vnd.oci.empty.v1+json`
+
+原因：Buildx 默认附加 OCI attestation/provenance 清单，ACR 个人版不支持该 manifest 类型。
+解决：构建时关闭 provenance（和 sbom）：
+
+```bash
+docker build --provenance=false --sbom=false -t pi-devbox:1.0 .
+```
+
+重新 push 即成功（已存在的层显示 `Layer already exists`，只补传 manifest）。
+
+### 14.4 新电脑完整恢复步骤（最终版）
+
+1. **开启 BIOS 虚拟化**，安装 Docker Desktop，确认 `docker run --rm hello-world` 可用；
+   若 WSL 异常，执行 `wsl --update`。
+2. 恢复代码与配置（这些**不在镜像里**）：
+   - clone `dw`、`db_query`，或拷贝 `E:\Code`；
+   - 恢复 `dw/.env`；
+   - 恢复 `~/.pi`、`~/.claude`、`~/.claude.json`（或重新登录 Claude）。
+3. 登录 ACR 并拉取镜像：
+
+   ```bash
+   docker login --username=<ACR用户名> \
+     crpi-l34z2lmmg7me09xf.cn-guangzhou.personal.cr.aliyuncs.com
+   docker pull \
+     crpi-l34z2lmmg7me09xf.cn-guangzhou.personal.cr.aliyuncs.com/yeyangchen2009/pi-devbox:1.0
+   ```
+
+4. 把 `E:\Code\pi-devbox\compose.yaml` 拷到新电脑（或放进私有 dotfiles 仓），
+   按实际 Windows 用户名确认 `${USERPROFILE}` 挂载，然后：
+
+   ```bash
+   cd E:\Code\pi-devbox
+   docker compose run --rm devbox
+   ```
+
+5. 容器内验证：
+
+   ```bash
+   pi --version && claude --version && python --version
+   cd /workspaces/dw
+   python 0-scripts/wrapper.py --sql "SELECT 1"
+   ```
+
+6. 宿主机另行安装：Orca、Notepad++、glab、gh（按需）。
+
+### 14.5 后续更新镜像的流程
+
+修改 Dockerfile（例如升级 pi 版本）后：
+
+```bash
+cd /e/Code/pi-devbox
+docker build --provenance=false -t pi-devbox:1.1 .
+docker tag pi-devbox:1.1 \
+  crpi-l34z2lmmg7me09xf.cn-guangzhou.personal.cr.aliyuncs.com/yeyangchen2009/pi-devbox:1.1
+docker push \
+  crpi-l34z2lmmg7me09xf.cn-guangzhou.personal.cr.aliyuncs.com/yeyangchen2009/pi-devbox:1.1
+```
+
+然后把 compose 的 tag 从 `1.0` 改成 `1.1`。建议保留旧 tag 以便回滚；
+不要只用 `latest` 反复覆盖，否则新电脑无法确定拉到的是哪一版。
+
+### 14.6 安全检查
+
+- 构建上下文有 `.dockerignore`，排除 `.env`、`models.json`、`auth.json`、`sessions` 等；
+- Dockerfile 中不含任何密钥；
+- ACR 仓库为私有，拉取需要登录；
+- 登录密码只存在于 Docker Desktop 凭证库，未写入本文档、脚本或 Git。
 
